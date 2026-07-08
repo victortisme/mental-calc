@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mental Calc Trainer</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --accent: #38bdf8;
+    --good: #4ade80;
+    --bad: #f87171;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px;
+  }
+  h1 { font-size: 1.3rem; font-weight: 600; margin-bottom: 20px; letter-spacing: 0.5px; }
+  .panel {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 20px;
+    width: 100%;
+    max-width: 460px;
+    margin-bottom: 16px;
+  }
+  /* Settings */
+  .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .toggle {
+    border: 1px solid #334155;
+    background: transparent;
+    color: var(--muted);
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.95rem;
+    transition: all 0.15s;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .toggle.active { background: var(--accent); border-color: var(--accent); color: #06283d; font-weight: 600; }
+  .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 12px 0 6px; text-align: center; }
+  .label:first-child { margin-top: 0; }
+  /* Question */
+  #question {
+    font-size: 3rem;
+    font-weight: 700;
+    text-align: center;
+    margin: 18px 0;
+    font-variant-numeric: tabular-nums;
+  }
+  #answerZone { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  #answerInput {
+    font-size: 2rem;
+    text-align: center;
+    width: 200px;
+    padding: 10px;
+    border-radius: 10px;
+    border: 2px solid #334155;
+    background: #0b1220;
+    color: var(--text);
+    outline: none;
+  }
+  #answerInput:focus { border-color: var(--accent); }
+  .btn {
+    background: var(--accent);
+    color: #06283d;
+    border: none;
+    padding: 12px 28px;
+    font-size: 1.05rem;
+    font-weight: 700;
+    border-radius: 10px;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn.secondary { background: #334155; color: var(--text); }
+  #feedback {
+    text-align: center;
+    font-size: 1.4rem;
+    font-weight: 700;
+    min-height: 2.2rem;
+    margin-top: 6px;
+  }
+  #feedback.good { color: var(--good); }
+  #feedback.bad { color: var(--bad); }
+  #reveal { font-size: 2.2rem; font-weight: 700; color: var(--good); text-align: center; min-height: 2.6rem; }
+  /* Stats */
+  .stats { display: flex; justify-content: space-around; text-align: center; }
+  .stat .v { font-size: 1.5rem; font-weight: 700; }
+  .stat .k { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+  .hidden { display: none !important; }
+  .range-box {
+    width: 90px;
+    font-size: 1rem;
+    text-align: center;
+    padding: 8px;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    background: #0b1220;
+    color: var(--text);
+    outline: none;
+  }
+  .range-box:focus { border-color: var(--accent); }
+  #timer { color: var(--muted); font-size: 0.9rem; text-align: center; margin-top: 4px; }
+</style>
+</head>
+<body>
+<h1>🧮 Mental Calc Trainer</h1>
+
+<div id="jsWarn" style="background:#7c2d12;color:#fed7aa;border-radius:10px;padding:14px;max-width:460px;margin-bottom:16px;font-size:0.9rem;line-height:1.5">
+  ⚠️ <strong>JavaScript is not running</strong>, so no button can work. You are probably viewing this file in a preview (Files app / Quick Look), which blocks JavaScript.<br><br>
+  <strong>iPhone fix:</strong> open this file in a real browser app. Install the free <strong>Documents by Readdle</strong> app (or Chrome), then: Files → long-press this file → Share → <strong>Send Copy</strong> → pick <strong>Documents</strong> (or Chrome) in the app row. The app will then work normally.
+</div>
+
+<div class="panel">
+  <div class="label">Mode</div>
+  <div class="row" id="modeRow">
+    <button class="toggle active" data-mode="1">Mode 1 · Type answer</button>
+    <button class="toggle" data-mode="2">Mode 2 · Reveal</button>
+    <button class="toggle" data-mode="3">Mode 3 · Brush up</button>
+  </div>
+  <div class="label">Operations</div>
+  <div class="row" id="opsRow">
+    <button class="toggle active" data-op="add">+</button>
+    <button class="toggle active" data-op="sub">−</button>
+    <button class="toggle active" data-op="mul">×</button>
+    <button class="toggle active" data-op="div">÷</button>
+  </div>
+  <div id="rangeSettings">
+    <div class="label">Term range + and − (lowest / highest)</div>
+    <div class="row">
+      <input class="range-box" id="minAddSub" type="number" value="0" min="0" max="400">
+      <input class="range-box" id="maxAddSub" type="number" value="400" min="0" max="400">
+    </div>
+    <div class="label">Term range × and ÷ (lowest / highest)</div>
+    <div class="row">
+      <input class="range-box" id="minMulDiv" type="number" value="0" min="0" max="400">
+      <input class="range-box" id="maxMulDiv" type="number" value="20" min="0" max="400">
+    </div>
+  </div>
+  <div id="brushSettings" class="hidden">
+    <div class="label">Argument 1 (table to brush up)</div>
+    <div class="row">
+      <input class="range-box" id="arg1" type="number" value="7" min="0" max="400">
+    </div>
+    <div class="label">Argument 2 (lowest / highest)</div>
+    <div class="row">
+      <input class="range-box" id="minArg2" type="number" value="0" min="0" max="400">
+      <input class="range-box" id="maxArg2" type="number" value="20" min="0" max="400">
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div id="question">–</div>
+  <div id="timer"></div>
+
+  <!-- Mode 1 -->
+  <div id="mode1Zone">
+    <div id="answerZone">
+      <div class="row" style="align-items:center">
+        <button class="btn secondary" id="signBtn" title="Toggle negative">±</button>
+        <input id="answerInput" type="text" inputmode="numeric" autocomplete="off" placeholder="?">
+      </div>
+      <button class="btn" id="checkBtn">Check</button>
+    </div>
+    <div id="feedback"></div>
+  </div>
+
+  <!-- Mode 2 -->
+  <div id="mode2Zone" class="hidden">
+    <div id="reveal"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="doneBtn">Reveal</button>
+      <button class="btn secondary hidden" id="nextBtn">Next →</button>
+    </div>
+  </div>
+</div>
+
+<div class="panel stats">
+  <div class="stat"><div class="v" id="sCorrect">0</div><div class="k">Correct</div></div>
+  <div class="stat"><div class="v" id="sWrong">0</div><div class="k">Wrong</div></div>
+  <div class="stat"><div class="v" id="sStreak">0</div><div class="k">Streak</div></div>
+  <div class="stat"><div class="v" id="sAvg">–</div><div class="k">Avg time</div></div>
+</div>
+
+<script>
+(function () {
+  // JS is running → remove the "JavaScript disabled" warning
+  const warn = document.getElementById("jsWarn");
+  if (warn) warn.remove();
+
+  const MAX = 400;
+  let mode = 1;
+  let ops = new Set(["add", "sub", "mul", "div"]);
+  let current = null;        // {text, answer}
+  let startTime = 0;
+  let stats = { correct: 0, wrong: 0, streak: 0, times: [] };
+  let answered = false;
+
+  const $ = id => document.getElementById(id);
+  const rnd = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+  function getRange(minId, maxId, defHi) {
+    let lo = parseInt($(minId).value, 10);
+    let hi = parseInt($(maxId).value, 10);
+    if (isNaN(lo)) lo = 0;
+    if (isNaN(hi)) hi = defHi;
+    lo = Math.min(Math.max(lo, 0), MAX);
+    hi = Math.min(Math.max(hi, 0), MAX);
+    if (lo > hi) [lo, hi] = [hi, lo];
+    return [lo, hi];
+  }
+
+  function generateBrush() {
+    let t = parseInt($("arg1").value, 10);
+    if (isNaN(t)) t = 7;
+    t = Math.min(Math.max(t, 0), MAX);
+    const [lo2, hi2] = getRange("minArg2", "maxArg2", 20);
+    let result;
+    for (let i = 0; i < 60; i++) {        // retry so the answer is never Argument 1
+      const pool = [...ops];
+      const op = pool[rnd(0, pool.length - 1)];
+      let a, b, ans, sym, x;
+      switch (op) {
+        case "add": {                     // sum ≤ 400
+          x = rnd(lo2, Math.max(lo2, Math.min(hi2, MAX - t)));
+          [a, b] = Math.random() < 0.5 ? [t, x] : [x, t];
+          ans = a + b; sym = "+";
+          break;
+        }
+        case "sub": {
+          x = rnd(lo2, hi2);
+          [a, b] = Math.random() < 0.5 ? [t, x] : [x, t];
+          ans = a - b; sym = "−";
+          break;
+        }
+        case "mul": {                     // product ≤ 400
+          const xMax = t > 0 ? Math.max(lo2, Math.min(hi2, Math.floor(MAX / t))) : hi2;
+          x = rnd(lo2, xMax);
+          [a, b] = Math.random() < 0.5 ? [t, x] : [x, t];
+          ans = a * b; sym = "×";
+          break;
+        }
+        case "div": {                     // (t·x) ÷ t = x, dividend ≤ 400
+          if (t === 0) {                  // 0 can't divide: use 0 ÷ x instead
+            x = rnd(Math.max(lo2, 1), Math.max(hi2, 1));
+            a = 0; b = x; ans = 0;
+          } else {
+            const xMax = Math.max(Math.max(lo2, 1), Math.min(hi2, Math.floor(MAX / t)));
+            x = rnd(Math.min(Math.max(lo2, 1), xMax), xMax);
+            a = t * x; b = t; ans = x;
+          }
+          sym = "÷";
+          break;
+        }
+      }
+      result = { text: `${a} ${sym} ${b}`, answer: ans };
+      if (ans !== t) break;
+    }
+    return result;
+  }
+
+  function generate() {
+    if (mode === 3) return generateBrush();
+    const pool = [...ops];
+    const op = pool[rnd(0, pool.length - 1)];
+    const [lo, hi] = (op === "add" || op === "sub")
+      ? getRange("minAddSub", "maxAddSub", 400)
+      : getRange("minMulDiv", "maxMulDiv", 20);
+    let a, b, ans, sym;
+    switch (op) {
+      case "add": {                       // terms in [lo,hi], sum ≤ 400
+        a = rnd(lo, hi);
+        b = rnd(lo, Math.max(lo, Math.min(hi, MAX - a)));
+        ans = a + b; sym = "+";
+        break;
+      }
+      case "sub": {                       // terms in [lo,hi], can go negative
+        a = rnd(lo, hi);
+        b = rnd(lo, hi);
+        ans = a - b; sym = "−";
+        break;
+      }
+      case "mul": {                       // terms in [lo,hi], product ≤ 400
+        a = rnd(lo, hi);
+        const bMax = a > 0 ? Math.max(lo, Math.min(hi, Math.floor(MAX / a))) : hi;
+        b = rnd(lo, bMax);
+        ans = a * b; sym = "×";
+        break;
+      }
+      case "div": {                       // divisor & quotient in [lo,hi], dividend ≤ min(400, hi²)
+        const dLo = Math.max(lo, 1), dHi = Math.max(hi, 1);
+        const d = rnd(dLo, dHi);
+        const qMax = Math.max(lo, Math.min(hi, Math.floor(Math.min(MAX, hi * hi) / d)));
+        const q = rnd(Math.min(lo, qMax), qMax);
+        a = d * q; b = d;
+        ans = q; sym = "÷";
+        break;
+      }
+    }
+    return { text: `${a} ${sym} ${b}`, answer: ans };
+  }
+
+  function next() {
+    if (ops.size === 0) { $("question").textContent = "Select an operation"; return; }
+    current = generate();
+    answered = false;
+    $("question").textContent = current.text + " =";
+    $("feedback").textContent = "";
+    $("feedback").className = "";
+    $("reveal").textContent = "";
+    $("answerInput").value = "";
+    $("doneBtn").classList.remove("hidden");
+    $("nextBtn").classList.add("hidden");
+    startTime = Date.now();
+    if (mode === 1) $("answerInput").focus();
+  }
+
+  function recordTime() {
+    const t = (Date.now() - startTime) / 1000;
+    stats.times.push(t);
+    return t;
+  }
+
+  function updateStats() {
+    $("sCorrect").textContent = stats.correct;
+    $("sWrong").textContent = stats.wrong;
+    $("sStreak").textContent = stats.streak;
+    if (stats.times.length) {
+      const avg = stats.times.reduce((x, y) => x + y, 0) / stats.times.length;
+      $("sAvg").textContent = avg.toFixed(1) + "s";
+    }
+  }
+
+  // ---- Mode 1: check typed answer ----
+  function check() {
+    if (!current || answered) return;
+    const raw = $("answerInput").value.trim().replace("−", "-");
+    if (raw === "" || raw === "-" || isNaN(Number(raw))) return;
+    const val = parseInt(raw, 10);
+    answered = true;
+    const t = recordTime();
+    const fb = $("feedback");
+    if (val === current.answer) {
+      stats.correct++; stats.streak++;
+      fb.textContent = `✓ Correct (${t.toFixed(1)}s)`;
+      fb.className = "good";
+    } else {
+      stats.wrong++; stats.streak = 0;
+      fb.textContent = `✗ Wrong — answer: ${current.answer}`;
+      fb.className = "bad";
+    }
+    updateStats();
+    setTimeout(next, val === current.answer ? 900 : 2200);
+  }
+
+  // ---- Mode 2: reveal ----
+  function revealAnswer() {
+    if (!current || answered) return;
+    answered = true;
+    const t = recordTime();
+    $("reveal").textContent = current.answer;
+    $("timer").textContent = t.toFixed(1) + "s";
+    $("doneBtn").classList.add("hidden");
+    $("nextBtn").classList.remove("hidden");
+    $("nextBtn").focus();
+    updateStats();
+  }
+
+  // ---- UI wiring ----
+  // tap(): fires on touchend (iOS-safe) and on click (desktop), never both.
+  function tap(el, fn) {
+    el.addEventListener("touchend", e => { e.preventDefault(); fn(); }, { passive: false });
+    el.addEventListener("click", fn);
+  }
+
+  tap($("checkBtn"), check);
+  tap($("signBtn"), () => {
+    const inp = $("answerInput");
+    inp.value = inp.value.startsWith("-") ? inp.value.slice(1) : "-" + inp.value;
+    inp.focus();
+  });
+  $("answerInput").addEventListener("keydown", e => { if (e.key === "Enter") check(); });
+  tap($("doneBtn"), revealAnswer);
+  tap($("nextBtn"), () => { $("timer").textContent = ""; next(); });
+  document.addEventListener("keydown", e => {
+    if (mode >= 2 && (e.key === " " || e.key === "Enter") && e.target.tagName !== "INPUT") {
+      e.preventDefault();
+      answered ? ($("timer").textContent = "", next()) : revealAnswer();
+    }
+  });
+
+  function setMode(m, btn) {
+    mode = m;
+    [...$("modeRow").children].forEach(b => b.classList.toggle("active", b === btn));
+    $("mode1Zone").classList.toggle("hidden", mode !== 1);
+    $("mode2Zone").classList.toggle("hidden", mode === 1);
+    $("rangeSettings").classList.toggle("hidden", mode === 3);
+    $("brushSettings").classList.toggle("hidden", mode !== 3);
+    $("timer").textContent = "";
+    next();
+  }
+  document.querySelectorAll("#modeRow [data-mode]").forEach(btn =>
+    tap(btn, () => setMode(Number(btn.dataset.mode), btn)));
+
+  ["minAddSub", "maxAddSub", "minMulDiv", "maxMulDiv", "arg1", "minArg2", "maxArg2"].forEach(id =>
+    $(id).addEventListener("change", next));
+
+  document.querySelectorAll("#opsRow [data-op]").forEach(btn =>
+    tap(btn, () => {
+      const op = btn.dataset.op;
+      if (ops.has(op) && ops.size === 1) return;   // keep at least one
+      ops.has(op) ? ops.delete(op) : ops.add(op);
+      btn.classList.toggle("active");
+      next();
+    }));
+
+  next();
+})();
+</script>
+</body>
+</html>
