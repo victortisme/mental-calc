@@ -137,28 +137,30 @@
     <button class="toggle active" data-op="sub">−</button>
     <button class="toggle active" data-op="mul">×</button>
     <button class="toggle active" data-op="div">÷</button>
+    <button class="toggle" data-op="sin">sin</button>
+    <button class="toggle" data-op="cos">cos</button>
   </div>
   <div id="rangeSettings">
     <div class="label">Term range + and − (lowest / highest)</div>
     <div class="row">
-      <input class="range-box" id="minAddSub" type="number" value="0" min="0" max="400">
-      <input class="range-box" id="maxAddSub" type="number" value="400" min="0" max="400">
+      <input class="range-box" id="minAddSub" type="number" value="0" min="-400" max="400">
+      <input class="range-box" id="maxAddSub" type="number" value="400" min="-400" max="400">
     </div>
     <div class="label">Term range × and ÷ (lowest / highest)</div>
     <div class="row">
-      <input class="range-box" id="minMulDiv" type="number" value="0" min="0" max="400">
-      <input class="range-box" id="maxMulDiv" type="number" value="20" min="0" max="400">
+      <input class="range-box" id="minMulDiv" type="number" value="0" min="-400" max="400">
+      <input class="range-box" id="maxMulDiv" type="number" value="20" min="-400" max="400">
     </div>
   </div>
   <div id="brushSettings" class="hidden">
     <div class="label">Argument 1 (table to brush up)</div>
     <div class="row">
-      <input class="range-box" id="arg1" type="number" value="7" min="0" max="400">
+      <input class="range-box" id="arg1" type="number" value="7" min="-400" max="400">
     </div>
     <div class="label">Argument 2 (lowest / highest)</div>
     <div class="row">
-      <input class="range-box" id="minArg2" type="number" value="0" min="0" max="400">
-      <input class="range-box" id="maxArg2" type="number" value="20" min="0" max="400">
+      <input class="range-box" id="minArg2" type="number" value="0" min="-400" max="400">
+      <input class="range-box" id="maxArg2" type="number" value="20" min="-400" max="400">
     </div>
   </div>
 </div>
@@ -172,7 +174,7 @@
     <div id="answerZone">
       <div class="row" style="align-items:center">
         <button class="btn secondary" id="signBtn" title="Toggle negative">±</button>
-        <input id="answerInput" type="text" inputmode="numeric" autocomplete="off" placeholder="?">
+        <input id="answerInput" type="text" inputmode="decimal" autocomplete="off" placeholder="?">
       </div>
       <button class="btn" id="checkBtn">Check</button>
     </div>
@@ -218,56 +220,107 @@
     let hi = parseInt($(maxId).value, 10);
     if (isNaN(lo)) lo = 0;
     if (isNaN(hi)) hi = defHi;
-    lo = Math.min(Math.max(lo, 0), MAX);
-    hi = Math.min(Math.max(hi, 0), MAX);
+    lo = Math.min(Math.max(lo, -MAX), MAX);
+    hi = Math.min(Math.max(hi, -MAX), MAX);
     if (lo > hi) [lo, hi] = [hi, lo];
     return [lo, hi];
+  }
+
+  // Negative terms are shown in parentheses: 5 − (−3)
+  const fmt = n => n < 0 ? `(−${-n})` : `${n}`;
+
+  // ---- Trig (sin / cos): remarkable angles only, so answers have exact forms ----
+  const ANGLES = [0, 30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330, 360];
+
+  function trigExact(v) {
+    const abs = Math.abs(v), neg = v < -1e-9;
+    let e, x;
+    if (abs < 1e-9)                               { e = "0";   x = 0; }
+    else if (Math.abs(abs - 0.5) < 1e-9)          { e = "1/2"; x = 0.5; }
+    else if (Math.abs(abs - Math.SQRT1_2) < 1e-9) { e = "√2/2"; x = Math.SQRT1_2; }
+    else if (Math.abs(abs - Math.sqrt(3) / 2) < 1e-9) { e = "√3/2"; x = Math.sqrt(3) / 2; }
+    else                                          { e = "1";   x = 1; }
+    if (neg) { e = "−" + e; x = -x; }
+    return { e, x };
+  }
+
+  function generateTrig(op) {
+    const deg = ANGLES[rnd(0, ANGLES.length - 1)];
+    const raw = op === "sin" ? Math.sin(deg * Math.PI / 180) : Math.cos(deg * Math.PI / 180);
+    const { e, x } = trigExact(raw);
+    return {
+      text: `${op}(${deg}°)`,
+      answer: x,
+      answerText: `${e} ≈ ${x.toFixed(2).replace("-", "−")}`,
+      trig: true
+    };
+  }
+
+  // Parses "0.5", "0,87", "-1/2", "√2/2", "sqrt3/2"…
+  function parseTrigInput(s) {
+    s = s.replace(/\s+/g, "").replace(/−/g, "-").replace(",", ".").replace(/sqrt|v/i, "√");
+    let sign = 1;
+    if (s.startsWith("-")) { sign = -1; s = s.slice(1); }
+    const m = s.match(/^(√?)(\d+(?:\.\d+)?)(?:\/(\d+(?:\.\d+)?))?$/);
+    if (!m) return NaN;
+    let num = parseFloat(m[2]);
+    if (m[1]) num = Math.sqrt(num);
+    return sign * (m[3] ? num / parseFloat(m[3]) : num);
+  }
+
+  const SYM = { add: "+", sub: "−", mul: "×" };
+
+  // Pick a,b in [lo,hi] so the result stays within ±400 (retry, then accept)
+  function genArith(op, lo, hi) {
+    let a, b, ans;
+    for (let i = 0; i < 80; i++) {
+      if (op === "div") {
+        b = rnd(lo, hi);                              // divisor
+        if (b === 0) continue;
+        const qLim = Math.floor(MAX / Math.abs(b));
+        const qLo = Math.max(lo, -qLim), qHi = Math.min(hi, qLim);
+        ans = qLo <= qHi ? rnd(qLo, qHi) : rnd(lo, hi); // quotient
+        a = b * ans;
+        return { text: `${fmt(a)} ÷ ${fmt(b)}`, answer: ans };
+      }
+      a = rnd(lo, hi);
+      b = rnd(lo, hi);
+      ans = op === "add" ? a + b : op === "sub" ? a - b : a * b;
+      if (Math.abs(ans) <= MAX) break;
+    }
+    if (op === "div") { a = 0; b = 1; ans = 0; }      // range was {0}
+    return { text: `${fmt(a)} ${SYM[op]} ${fmt(b)}`, answer: ans };
   }
 
   function generateBrush() {
     let t = parseInt($("arg1").value, 10);
     if (isNaN(t)) t = 7;
-    t = Math.min(Math.max(t, 0), MAX);
+    t = Math.min(Math.max(t, -MAX), MAX);
     const [lo2, hi2] = getRange("minArg2", "maxArg2", 20);
+    let pool = [...ops].filter(o => o !== "sin" && o !== "cos");
+    if (!pool.length) pool = ["add", "sub", "mul", "div"];
     let result;
-    for (let i = 0; i < 60; i++) {        // retry so the answer is never Argument 1
-      const pool = [...ops];
+    for (let i = 0; i < 80; i++) {        // retry: answer ≠ Argument 1, result within ±400
       const op = pool[rnd(0, pool.length - 1)];
-      let a, b, ans, sym, x;
-      switch (op) {
-        case "add": {                     // sum ≤ 400
-          x = rnd(lo2, Math.max(lo2, Math.min(hi2, MAX - t)));
-          [a, b] = Math.random() < 0.5 ? [t, x] : [x, t];
-          ans = a + b; sym = "+";
-          break;
+      let a, b, ans, x;
+      if (op === "div") {
+        if (t === 0) {                    // 0 can't divide: use 0 ÷ x instead
+          x = rnd(lo2, hi2) || 1;
+          a = 0; b = x; ans = 0;
+        } else {
+          const qLim = Math.floor(MAX / Math.abs(t));
+          const qLo = Math.max(lo2, -qLim), qHi = Math.min(hi2, qLim);
+          x = qLo <= qHi ? rnd(qLo, qHi) : rnd(lo2, hi2);
+          a = t * x; b = t; ans = x;
         }
-        case "sub": {
-          x = rnd(lo2, hi2);
-          [a, b] = Math.random() < 0.5 ? [t, x] : [x, t];
-          ans = a - b; sym = "−";
-          break;
-        }
-        case "mul": {                     // product ≤ 400
-          const xMax = t > 0 ? Math.max(lo2, Math.min(hi2, Math.floor(MAX / t))) : hi2;
-          x = rnd(lo2, xMax);
-          [a, b] = Math.random() < 0.5 ? [t, x] : [x, t];
-          ans = a * b; sym = "×";
-          break;
-        }
-        case "div": {                     // (t·x) ÷ t = x, dividend ≤ 400
-          if (t === 0) {                  // 0 can't divide: use 0 ÷ x instead
-            x = rnd(Math.max(lo2, 1), Math.max(hi2, 1));
-            a = 0; b = x; ans = 0;
-          } else {
-            const xMax = Math.max(Math.max(lo2, 1), Math.min(hi2, Math.floor(MAX / t)));
-            x = rnd(Math.min(Math.max(lo2, 1), xMax), xMax);
-            a = t * x; b = t; ans = x;
-          }
-          sym = "÷";
-          break;
-        }
+        result = { text: `${fmt(a)} ÷ ${fmt(b)}`, answer: ans };
+      } else {
+        x = rnd(lo2, hi2);
+        [a, b] = Math.random() < 0.5 ? [t, x] : [x, t];
+        ans = op === "add" ? a + b : op === "sub" ? a - b : a * b;
+        result = { text: `${fmt(a)} ${SYM[op]} ${fmt(b)}`, answer: ans };
+        if (Math.abs(ans) > MAX) continue;
       }
-      result = { text: `${a} ${sym} ${b}`, answer: ans };
       if (ans !== t) break;
     }
     return result;
@@ -277,41 +330,11 @@
     if (mode === 3) return generateBrush();
     const pool = [...ops];
     const op = pool[rnd(0, pool.length - 1)];
+    if (op === "sin" || op === "cos") return generateTrig(op);
     const [lo, hi] = (op === "add" || op === "sub")
       ? getRange("minAddSub", "maxAddSub", 400)
       : getRange("minMulDiv", "maxMulDiv", 20);
-    let a, b, ans, sym;
-    switch (op) {
-      case "add": {                       // terms in [lo,hi], sum ≤ 400
-        a = rnd(lo, hi);
-        b = rnd(lo, Math.max(lo, Math.min(hi, MAX - a)));
-        ans = a + b; sym = "+";
-        break;
-      }
-      case "sub": {                       // terms in [lo,hi], can go negative
-        a = rnd(lo, hi);
-        b = rnd(lo, hi);
-        ans = a - b; sym = "−";
-        break;
-      }
-      case "mul": {                       // terms in [lo,hi], product ≤ 400
-        a = rnd(lo, hi);
-        const bMax = a > 0 ? Math.max(lo, Math.min(hi, Math.floor(MAX / a))) : hi;
-        b = rnd(lo, bMax);
-        ans = a * b; sym = "×";
-        break;
-      }
-      case "div": {                       // divisor & quotient in [lo,hi], dividend ≤ min(400, hi²)
-        const dLo = Math.max(lo, 1), dHi = Math.max(hi, 1);
-        const d = rnd(dLo, dHi);
-        const qMax = Math.max(lo, Math.min(hi, Math.floor(Math.min(MAX, hi * hi) / d)));
-        const q = rnd(Math.min(lo, qMax), qMax);
-        a = d * q; b = d;
-        ans = q; sym = "÷";
-        break;
-      }
-    }
-    return { text: `${a} ${sym} ${b}`, answer: ans };
+    return genArith(op, lo, hi);
   }
 
   function next() {
@@ -348,23 +371,31 @@
   // ---- Mode 1: check typed answer ----
   function check() {
     if (!current || answered) return;
-    const raw = $("answerInput").value.trim().replace("−", "-");
-    if (raw === "" || raw === "-" || isNaN(Number(raw))) return;
-    const val = parseInt(raw, 10);
+    const raw = $("answerInput").value.trim();
+    let ok;
+    if (current.trig) {
+      const v = parseTrigInput(raw);
+      if (isNaN(v)) return;
+      ok = Math.abs(v - current.answer) < 0.0051;   // accepts the correctly rounded 2-decimal value
+    } else {
+      const r = raw.replace(/−/g, "-").replace(",", ".");
+      if (r === "" || r === "-" || isNaN(Number(r))) return;
+      ok = parseInt(r, 10) === current.answer;
+    }
     answered = true;
     const t = recordTime();
     const fb = $("feedback");
-    if (val === current.answer) {
+    if (ok) {
       stats.correct++; stats.streak++;
       fb.textContent = `✓ Correct (${t.toFixed(1)}s)`;
       fb.className = "good";
     } else {
       stats.wrong++; stats.streak = 0;
-      fb.textContent = `✗ Wrong — answer: ${current.answer}`;
+      fb.textContent = `✗ Wrong — answer: ${current.answerText || current.answer}`;
       fb.className = "bad";
     }
     updateStats();
-    setTimeout(next, val === current.answer ? 900 : 2200);
+    setTimeout(next, ok ? 900 : 2600);
   }
 
   // ---- Mode 2: reveal ----
@@ -372,7 +403,7 @@
     if (!current || answered) return;
     answered = true;
     const t = recordTime();
-    $("reveal").textContent = current.answer;
+    $("reveal").textContent = current.answerText || current.answer;
     $("timer").textContent = t.toFixed(1) + "s";
     $("doneBtn").classList.add("hidden");
     $("nextBtn").classList.remove("hidden");
