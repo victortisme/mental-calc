@@ -232,26 +232,31 @@
   // ---- Trig (sin / cos): remarkable angles only, so answers have exact forms ----
   const ANGLES = [0, 30, 45, 60, 90, 120, 135, 150, 180, 210, 225, 240, 270, 300, 315, 330, 360];
 
+  // Exact form if the value is remarkable, else null
   function trigExact(v) {
-    const abs = Math.abs(v), neg = v < -1e-9;
-    let e, x;
-    if (abs < 1e-9)                               { e = "0";   x = 0; }
-    else if (Math.abs(abs - 0.5) < 1e-9)          { e = "1/2"; x = 0.5; }
-    else if (Math.abs(abs - Math.SQRT1_2) < 1e-9) { e = "√2/2"; x = Math.SQRT1_2; }
-    else if (Math.abs(abs - Math.sqrt(3) / 2) < 1e-9) { e = "√3/2"; x = Math.sqrt(3) / 2; }
-    else                                          { e = "1";   x = 1; }
-    if (neg) { e = "−" + e; x = -x; }
-    return { e, x };
+    const abs = Math.abs(v), s = v < -1e-9 ? "−" : "";
+    const table = [[0, "0"], [0.5, "1/2"], [Math.SQRT1_2, "√2/2"], [Math.sqrt(3) / 2, "√3/2"], [1, "1"]];
+    for (const [x, e] of table)
+      if (Math.abs(abs - x) < 1e-9) return abs < 1e-9 ? "0" : s + e;
+    return null;
   }
 
-  function generateTrig(op) {
-    const deg = ANGLES[rnd(0, ANGLES.length - 1)];
-    const raw = op === "sin" ? Math.sin(deg * Math.PI / 180) : Math.cos(deg * Math.PI / 180);
-    const { e, x } = trigExact(raw);
+  // extended = remarkable angles + all multiples of 10° (used in Brush up)
+  function generateTrig(op, extended) {
+    let set = ANGLES;
+    if (extended) {
+      set = [45, 135, 225, 315];
+      for (let d = 0; d <= 360; d += 10) set.push(d);
+    }
+    const deg = set[rnd(0, set.length - 1)];
+    let v = op === "sin" ? Math.sin(deg * Math.PI / 180) : Math.cos(deg * Math.PI / 180);
+    if (Math.abs(v) < 1e-9) v = 0;
+    const e = trigExact(v);
+    const dec = v.toFixed(2).replace("-", "−");
     return {
       text: `${op}(${deg}°)`,
-      answer: x,
-      answerText: `${e} ≈ ${x.toFixed(2).replace("-", "−")}`,
+      answer: v,
+      answerText: e ? `${e} ≈ ${dec}` : dec,
       trig: true
     };
   }
@@ -297,11 +302,11 @@
     if (isNaN(t)) t = 7;
     t = Math.min(Math.max(t, -MAX), MAX);
     const [lo2, hi2] = getRange("minArg2", "maxArg2", 20);
-    let pool = [...ops].filter(o => o !== "sin" && o !== "cos");
-    if (!pool.length) pool = ["add", "sub", "mul", "div"];
+    const pool = [...ops];
     let result;
     for (let i = 0; i < 80; i++) {        // retry: answer ≠ Argument 1, result within ±400
       const op = pool[rnd(0, pool.length - 1)];
+      if (op === "sin" || op === "cos") return generateTrig(op, true);
       let a, b, ans, x;
       if (op === "div") {
         if (t === 0) {                    // 0 can't divide: use 0 ÷ x instead
