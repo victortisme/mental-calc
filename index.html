@@ -127,8 +127,8 @@
 <div class="panel">
   <div class="label">Mode</div>
   <div class="row" id="modeRow">
-    <button class="toggle active" data-mode="1">Mode 1 · Type answer</button>
-    <button class="toggle" data-mode="2">Mode 2 · Reveal</button>
+    <button class="toggle active" data-mode="2">Mode 2 · Reveal</button>
+    <button class="toggle" data-mode="1">Mode 1 · Type answer</button>
     <button class="toggle" data-mode="3">Mode 3 · Brush up</button>
   </div>
   <div class="label">Operations</div>
@@ -170,7 +170,7 @@
   <div id="timer"></div>
 
   <!-- Mode 1 -->
-  <div id="mode1Zone">
+  <div id="mode1Zone" class="hidden">
     <div id="answerZone">
       <div class="row" style="align-items:center">
         <button class="btn secondary" id="signBtn" title="Toggle negative">±</button>
@@ -182,7 +182,7 @@
   </div>
 
   <!-- Mode 2 -->
-  <div id="mode2Zone" class="hidden">
+  <div id="mode2Zone">
     <div id="reveal"></div>
     <div class="row" style="margin-top:10px">
       <button class="btn" id="doneBtn">Reveal</button>
@@ -205,7 +205,7 @@
   if (warn) warn.remove();
 
   const MAX = 400;
-  let mode = 1;
+  let mode = 2;             // Reveal is the default mode on load
   let ops = new Set(["add", "sub", "mul", "div"]);
   let current = null;        // {text, answer}
   let startTime = 0;
