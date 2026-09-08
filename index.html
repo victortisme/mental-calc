@@ -140,6 +140,10 @@
     <button class="toggle" data-op="sin">sin</button>
     <button class="toggle" data-op="cos">cos</button>
   </div>
+  <div class="label">Difficulty</div>
+  <div class="row">
+    <button class="toggle" id="jumpBtn" title="Only questions that cross a hundreds boundary">Hundreds jump only</button>
+  </div>
   <div id="rangeSettings">
     <div class="label">Term range + and − (lowest / highest)</div>
     <div class="row">
@@ -207,6 +211,7 @@
   const MAX = 400;
   let mode = 2;             // Reveal is the default mode on load
   let ops = new Set(["add", "sub", "mul", "div"]);
+  let jumpOnly = false;     // "Hundreds jump only" filter
   let current = null;        // {text, answer}
   let startTime = 0;
   let stats = { correct: 0, wrong: 0, streak: 0, times: [] };
@@ -253,7 +258,7 @@
     if (Math.abs(v) < 1e-9) v = 0;
     const e = trigExact(v);
     const dec = v.toFixed(2).replace("-", "−");
-    return {
+return {
       text: `${op}(${deg}°)`,
       answer: v,
       answerText: e ? `${e} ≈ ${dec}` : dec,
@@ -286,7 +291,7 @@
         const qLo = Math.max(lo, -qLim), qHi = Math.min(hi, qLim);
         ans = qLo <= qHi ? rnd(qLo, qHi) : rnd(lo, hi); // quotient
         a = b * ans;
-        return { text: `${fmt(a)} ÷ ${fmt(b)}`, answer: ans };
+        return { text: `${fmt(a)} ÷ ${fmt(b)}`, answer: ans, op, a, b };
       }
       a = rnd(lo, hi);
       b = rnd(lo, hi);
@@ -294,7 +299,21 @@
       if (Math.abs(ans) <= MAX) break;
     }
     if (op === "div") { a = 0; b = 1; ans = 0; }      // range was {0}
-    return { text: `${fmt(a)} ${SYM[op]} ${fmt(b)}`, answer: ans };
+    return { text: `${fmt(a)} ${SYM[op]} ${fmt(b)}`, answer: ans, op, a, b };
+  }
+
+  // ---- "Hundreds jump" filter ----
+  // A question qualifies when the number that carries the result of the
+  // additive/multiplicative form sits in a different hundreds band from the
+  // other two. Bands are signed, so crossing zero counts (50 − 80 = −30).
+  const band = n => Math.floor(n / 100);
+
+  function jumpOK(op, a, b, r) {
+    if (op === undefined) return true;                 // trig: no filter
+    const A = band(a), B = band(b), R = band(r);
+    if (op === "div") return A !== B && A !== R;        // dividend must jump
+    if (op === "sub") return (R !== A && R !== B) || (A !== B && A !== R);
+    return R !== A && R !== B;                         // + and ×: the result jumps
   }
 
   function generateBrush() {
@@ -318,12 +337,12 @@
           x = qLo <= qHi ? rnd(qLo, qHi) : rnd(lo2, hi2);
           a = t * x; b = t; ans = x;
         }
-        result = { text: `${fmt(a)} ÷ ${fmt(b)}`, answer: ans };
+        result = { text: `${fmt(a)} ÷ ${fmt(b)}`, answer: ans, op, a, b };
       } else {
         x = rnd(lo2, hi2);
         [a, b] = Math.random() < 0.5 ? [t, x] : [x, t];
         ans = op === "add" ? a + b : op === "sub" ? a - b : a * b;
-        result = { text: `${fmt(a)} ${SYM[op]} ${fmt(b)}`, answer: ans };
+        result = { text: `${fmt(a)} ${SYM[op]} ${fmt(b)}`, answer: ans, op, a, b };
         if (Math.abs(ans) > MAX) continue;
       }
       if (ans !== t) break;
@@ -331,7 +350,7 @@
     return result;
   }
 
-  function generate() {
+  function generateOnce() {
     if (mode === 3) return generateBrush();
     const pool = [...ops];
     const op = pool[rnd(0, pool.length - 1)];
@@ -340,6 +359,15 @@
       ? getRange("minAddSub", "maxAddSub", 400)
       : getRange("minMulDiv", "maxMulDiv", 20);
     return genArith(op, lo, hi);
+  }
+
+  function generate() {
+    let q;
+    for (let i = 0; i < 400; i++) {   // keep drawing until one crosses a hundred
+      q = generateOnce();
+      if (!jumpOnly || q.trig || jumpOK(q.op, q.a, q.b, q.answer)) return q;
+    }
+    return q;                          // range makes it impossible: show anything
   }
 
   function next() {
@@ -454,6 +482,12 @@
 
   ["minAddSub", "maxAddSub", "minMulDiv", "maxMulDiv", "arg1", "minArg2", "maxArg2"].forEach(id =>
     $(id).addEventListener("change", next));
+
+  tap($("jumpBtn"), () => {
+    jumpOnly = !jumpOnly;
+    $("jumpBtn").classList.toggle("active", jumpOnly);
+    next();
+  });
 
   document.querySelectorAll("#opsRow [data-op]").forEach(btn =>
     tap(btn, () => {
